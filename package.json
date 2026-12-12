@@ -58,7 +58,7 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/android/"
+      "/backend/"
     ]
   }
 }

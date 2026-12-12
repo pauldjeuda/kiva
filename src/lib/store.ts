@@ -105,6 +105,7 @@ const persist = () => {
   timer = setTimeout(() => { AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {}); }, 120);
 };
 const emit = () => listeners.forEach((l) => l());
+export const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 export async function hydrate() {
   if (hydrated) return;

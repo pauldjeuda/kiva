@@ -8,6 +8,8 @@ import { NunitoSans_700Bold, NunitoSans_800ExtraBold } from '@expo-google-fonts/
 import { SourceSans3_400Regular, SourceSans3_600SemiBold, SourceSans3_700Bold } from '@expo-google-fonts/source-sans-3';
 import * as SplashScreen from 'expo-splash-screen';
 import { hydrate, setState, useStore, getState } from '@/lib/store';
+import { loadTokens, startSync, track } from '@/lib/api';
+import { loadCachedContent, refreshContent } from '@/lib/remote';
 import { rescheduleReminders } from '@/lib/services';
 import { ToastProvider } from '@/components/ui';
 import { C } from '@/theme';
@@ -34,7 +36,7 @@ export default function Root() {
   const [ready, setReady] = useState(false);
   const [fontsLoaded] = useFonts({ NunitoSans_700Bold, NunitoSans_800ExtraBold, SourceSans3_400Regular, SourceSans3_600SemiBold, SourceSans3_700Bold });
   const bgAt = useRef<number | null>(null);
-  useEffect(() => { hydrate().then(() => { setReady(true); rescheduleReminders(); }); }, []);
+  useEffect(() => { hydrate().then(async () => { await loadCachedContent(); await loadTokens(); setReady(true); rescheduleReminders(); startSync(); refreshContent(); track('app_open'); }); }, []);
   useEffect(() => { if (ready && fontsLoaded) SplashScreen.hideAsync().catch(() => {}); }, [ready, fontsLoaded]);
   // verrouillage à la mise en arrière-plan (SEC : délai réglable)
   useEffect(() => {

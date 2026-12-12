@@ -16,3 +16,7 @@ Structure : `app/` (routes expo-router), `src/components` (kit UI), `src/lib` (m
 - `.github/workflows/release.yml` : types, tests, `expo prebuild`, `gradlew assembleRelease`, signature, puis publication de l'APK dans **Releases**.
   - Déclenchement : `git tag v0.1.0 && git push origin v0.1.0`, ou Actions > « Release APK » > Run workflow.
   - Signature de production (facultative) : secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Sans eux, une clé temporaire est utilisée (APK installable, non publiable sur le Play Store).
+
+## Backend
+Le dossier [`backend/`](backend/README.md) contient l'API (Fastify + PostgreSQL). Pour que l'app l'utilise, définir l'URL à la compilation : `EXPO_PUBLIC_API_URL=https://api.exemple.org` (ou `extra.apiUrl` dans `app.json`). Sans URL, l'app reste 100 % locale (comptes simulés, code de démo `123456`).
+Pour le build APK sur GitHub : ajouter le secret/variable `EXPO_PUBLIC_API_URL` (variable de dépôt `API_URL`, voir le workflow).

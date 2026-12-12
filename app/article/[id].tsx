@@ -1,3 +1,4 @@
+import { sendFeedback } from '@/lib/api';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -36,7 +37,7 @@ export default function ArticleScreen() {
       ) : null}
       <T v="small">{a.sources ?? ''}</T>
       <Card tone="container"><T v="label">Ce contenu vous a-t-il aidée ?</T>
-        <Chips><Chip label="Oui" on={fb === true} icon="thumb-up" onPress={() => { setState({ feedback: { ...app.feedback, [a.id]: true } }); toast.show('Merci pour votre retour.'); }} /><Chip label="Pas vraiment" on={fb === false} icon="thumb-down" onPress={() => { setState({ feedback: { ...app.feedback, [a.id]: false } }); toast.show('Merci, nous en tenons compte.'); }} /></Chips>
+        <Chips><Chip label="Oui" on={fb === true} icon="thumb-up" onPress={() => { sendFeedback(a.id, true); setState({ feedback: { ...app.feedback, [a.id]: true } }); toast.show('Merci pour votre retour.'); }} /><Chip label="Pas vraiment" on={fb === false} icon="thumb-down" onPress={() => { sendFeedback(a.id, false); setState({ feedback: { ...app.feedback, [a.id]: false } }); toast.show('Merci, nous en tenons compte.'); }} /></Chips>
         <Btn label="Signaler un problème" kind="ghost" small onPress={() => setRp(true)} />
       </Card>
       {related.length ? <View style={{ gap: S.sm }}><T v="h2">À lire aussi</T>{related.map((x) => <Card key={x.id} onPress={() => r.push(`/article/${x.id}` as never)}><T v="title">{x.title}</T><T v="small">{x.minutes} min</T></Card>)}</View> : null}

@@ -17,8 +17,8 @@ export default function Code() {
   const hasData = () => { const s = getState(); return s.periodDays.length > 0 || Object.keys(s.journal).length > 0 || !!s.pregnancy || s.rdvs.length > 0; };
   const end = () => r.replace((onb ? '/verrou/creer?onb=1' : '/profil') as never);
   const verify = async () => {
-    setBusy(true); const ok = await apiVerifyCode(code); setBusy(false);
-    if (!ok) { setErr('Code incorrect. Vérifiez et réessayez.'); setCode(''); return; }
+    setBusy(true); const res = await apiVerifyCode(id ?? '', code); setBusy(false);
+    if (!res.ok) { setErr(res.error); setCode(''); return; }
     setState({ account: { mode: 'account', identifier: id ?? null, verified: true, syncPending: false } });
     if (hasData()) setMigr(true); else end();
   };
@@ -27,7 +27,7 @@ export default function Code() {
       <PinPad value={code} onChange={(v) => { setCode(v); setErr(null); }} length={6} minLength={6} onSubmit={verify} />
       {err ? <T v="label" style={{ color: '#BA1A1A', textAlign: 'center' }} accessibilityLiveRegion="assertive">{err}</T> : null}
       <Btn label={busy ? 'Vérification…' : 'Valider'} disabled={code.length < 6 || busy} onPress={verify} />
-      <Btn label="Renvoyer le code" kind="ghost" onPress={async () => { await apiRequestCode(id ?? ''); toast.show('Un nouveau code a été envoyé.'); }} />
+      <Btn label="Renvoyer le code" kind="ghost" onPress={async () => { await apiRequestCode(id ?? '', 'signup'); toast.show('Un nouveau code a été envoyé.'); }} />
       <Sheet open={migr} onClose={() => { setMigr(false); end(); }} title="Transférer vos données ?" footer={<>
         <Btn label="Tout transférer" onPress={async () => { await apiMigrate(); setState({ consents: { ...getState().consents, sync: true } }); toast.show('Données sauvegardées sur votre compte.'); setMigr(false); end(); }} />
         <Btn label="Garder sur cet appareil" kind="secondary" onPress={() => { setMigr(false); end(); }} /></>}>

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Btn, Field, Screen } from '@/components/ui';
 import { apiSignIn } from '@/lib/services';
-import { setState } from '@/lib/store';
+import { getState, setState } from '@/lib/store';
+import * as api from '@/lib/api';
 
 /** E-14 — Connexion. */
 export default function Connexion() {
@@ -15,7 +16,12 @@ export default function Connexion() {
   const go = async () => {
     setBusy(true); const res = await apiSignIn(id.trim(), pw); setBusy(false);
     if (!res.ok) { setErr(res.error); return; }
-    setState({ account: { mode: 'account', identifier: res.identifier, verified: true, syncPending: false } });
+    setState({ account: { mode: 'account', identifier: res.identifier, verified: true, syncPending: false }, sessionExpired: false });
+    if (api.apiConfigured() && (await api.hasRemoteData())) {
+      const s = getState(); const local = s.periodDays.length > 0 || Object.keys(s.journal).length > 0 || !!s.pregnancy || s.rdvs.length > 0;
+      setState({ consents: { ...s.consents, sync: true } });
+      if (local) setState({ conflict: true }); else await api.pullNow();
+    }
     if (onb) r.replace('/verrou/creer?onb=1' as never); else r.replace('/profil' as never);
   };
   return (

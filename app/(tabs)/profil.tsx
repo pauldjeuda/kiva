@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Banner, Card, Group, Row, Screen, T, Tag } from '@/components/ui';
 import { PARCOURS_LABEL } from '@/lib/nav';
-import { useApp } from '@/lib/store';
+import { setState, useApp } from '@/lib/store';
+import * as api from '@/lib/api';
 import { S } from '@/theme';
 
 /** R-01 — Profil : point d'entrée de tous les réglages. */
@@ -37,6 +38,7 @@ export default function Profil() {
       <Group>
         <Row icon="help-outline" title="Aide et à propos" onPress={go('/profil/aide')} />
         <Row icon="health-and-safety" title="Ressources et urgences" onPress={go('/aide')} />
+        {app.account.mode === 'account' ? <Row icon="logout" title="Me déconnecter" sub="Vos données restent sur ce téléphone" onPress={async () => { await api.logout(); setState({ account: { mode: 'guest', identifier: null, verified: false, syncPending: false }, consents: { ...app.consents, sync: false } }); }} /> : <Row icon="login" title="Créer un compte ou me connecter" onPress={go('/auth/connexion')} />}
         <Row icon="delete-outline" danger title="Supprimer mes données ou mon compte" onPress={go('/profil/suppression')} last />
       </Group>
       <View style={{ height: S.lg }} />

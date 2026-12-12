@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Btn, Card, Chip, Chips, Field, Icon, IconBtn, Sheet, T, Tag, useToast } from './ui';
 import { share, copy } from '../lib/services';
+import * as api from '../lib/api';
 import { setState, toggleIn, uid, useApp } from '../lib/store';
 import { todayIso } from '../lib/cycle';
 import { Article } from '../lib/content';
@@ -35,7 +36,7 @@ export function ReportSheet({ open, onClose, refId, title }: { open: boolean; on
   const [text, setText] = useState('');
   return (
     <Sheet open={open} onClose={onClose} title="Signaler un problème" footer={<Btn label="Envoyer" disabled={!reason} onPress={() => {
-      // BACKEND: envoyer le signalement au back-office (8.8). Ici : file locale.
+      if (api.apiConfigured()) api.sendReport(refId, reason!, text).catch(() => undefined);
       setState((s) => ({ reports: [...s.reports, { id: uid(), ref: refId, reason: reason!, text, date: todayIso() }] }));
       setReason(null); setText(''); onClose(); toast.show("Merci. Votre signalement sera transmis à l'équipe éditoriale.");
     }} />}>

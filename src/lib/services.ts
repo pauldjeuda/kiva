@@ -100,17 +100,33 @@ export async function exportJson(s: AppState) {
   await share(JSON.stringify(clean, null, 2));
 }
 
-/* ---------- Backend (point d'intégration unique) ---------- */
+/* ---------- Backend : API réelle si configurée (src/lib/api.ts), sinon simulation locale de démonstration ---------- */
+import * as api from './api';
 export type AuthResult = { ok: true; identifier: string } | { ok: false; error: string };
-// BACKEND: remplacer par les appels API (voir README). Ici : simulation locale clairement identifiée.
-export async function apiRequestCode(identifier: string): Promise<AuthResult> {
-  await new Promise((r) => setTimeout(r, 500));
-  return /^\S+@\S+\.\S+$/.test(identifier) || /^\+?\d[\d\s]{7,}$/.test(identifier) ? { ok: true, identifier } : { ok: false, error: 'Entrez un email ou un numéro de téléphone valide.' };
+const sim = (ms = 400) => new Promise((r) => setTimeout(r, ms));
+const validId = (s: string) => /^\S+@\S+\.\S+$/.test(s) || /^\+?\d[\d\s]{7,}$/.test(s);
+export async function apiRequestCode(identifier: string, purpose: 'signup' | 'recover' = 'signup'): Promise<AuthResult> {
+  if (api.apiConfigured()) return api.requestCode(identifier, purpose);
+  await sim(500); return validId(identifier) ? { ok: true, identifier } : { ok: false, error: 'Entrez un email ou un numéro de téléphone valide.' };
 }
-export async function apiVerifyCode(code: string): Promise<boolean> { await new Promise((r) => setTimeout(r, 400)); return code === '123456'; } // code de démonstration
+/** Crée le compte avec le code reçu (le mot de passe a été saisi à l'étape précédente). Démo : le code est 123456. */
+export async function apiVerifyCode(identifier: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (api.apiConfigured()) return api.signup(identifier, code);
+  await sim(); return code === '123456' ? { ok: true } : { ok: false, error: 'Code incorrect. Vérifiez et réessayez.' };
+}
 export async function apiSignIn(identifier: string, password: string): Promise<AuthResult> {
-  await new Promise((r) => setTimeout(r, 500));
-  return password.length >= 8 ? { ok: true, identifier } : { ok: false, error: 'Identifiants incorrects. Vérifiez et réessayez.' };
+  if (api.apiConfigured()) return api.login(identifier, password);
+  await sim(500); return password.length >= 8 ? { ok: true, identifier } : { ok: false, error: 'Identifiants incorrects. Vérifiez et réessayez.' };
 }
-export async function apiMigrate(): Promise<boolean> { await new Promise((r) => setTimeout(r, 600)); return true; }
+export async function apiRecover(identifier: string, code: string, newPassword: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (api.apiConfigured()) return api.recover(identifier, code, newPassword);
+  await sim(); return code === '123456' ? { ok: true } : { ok: false, error: 'Code incorrect. Vérifiez et réessayez.' };
+}
+/** E-18 : envoie les données de ce téléphone vers le compte (active la sauvegarde chiffrée). */
+export async function apiMigrate(): Promise<boolean> {
+  if (!api.apiConfigured()) { await sim(600); return true; }
+  try { await api.pushConsents({ sync: true }); } catch { return false; }
+  setState({ consents: { ...getState().consents, sync: true } });
+  return (await api.pushNow(true)) === 'ok';
+}
 export const nowIso = () => iso(today());

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Banner, Btn, Field, Screen, T } from '@/components/ui';
 import { apiRequestCode } from '@/lib/services';
+import { setPendingPassword } from '@/lib/api';
 
 /** E-12 — Inscription (email ou téléphone). Seule étape qui dépend du réseau (ONB : saisie conservée en cas d'échec). */
 export default function Inscription() {
@@ -13,8 +14,9 @@ export default function Inscription() {
   const [busy, setBusy] = useState(false);
   const go = async () => {
     if (pw.length < 8) { setErr('Le mot de passe doit contenir au moins 8 caractères.'); return; }
-    setBusy(true); const res = await apiRequestCode(id.trim()); setBusy(false);
+    setBusy(true); const res = await apiRequestCode(id.trim(), 'signup'); setBusy(false);
     if (!res.ok) { setErr(res.error); return; }
+    setPendingPassword(pw);
     r.push(`/auth/code?id=${encodeURIComponent(res.identifier)}${onb ? '&onb=1' : ''}` as never);
   };
   return (
@@ -22,7 +24,7 @@ export default function Inscription() {
       <Field label="Email ou numéro de téléphone" value={id} onChangeText={(t) => { setId(t); setErr(null); }} keyboardType="email-address" placeholder="vous@exemple.com ou +237…" />
       <Field label="Mot de passe" value={pw} onChangeText={(t) => { setPw(t); setErr(null); }} secure hint="Au moins 8 caractères." error={err} />
       <Banner icon="info-outline" text="Votre compte ne contient aucune donnée de santé par défaut. Vous choisirez ensuite ce qui est sauvegardé." />
-      <T v="small">En créant un compte, vous acceptez la politique de confidentialité. (Démonstration : le code reçu est 123456.)</T>
+      <T v="small">En créant un compte, vous acceptez la politique de confidentialité.</T>
     </Screen>
   );
 }
