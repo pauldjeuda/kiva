@@ -1,0 +1,107 @@
+name: Release APK
+
+# Publie un APK dans les « Releases » GitHub :
+#  - en poussant un tag  v1.2.3
+#  - ou à la main (Actions > Release APK > Run workflow) en indiquant la version
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (ex. 0.1.0)'
+        required: true
+        default: '0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: Build, test, compile et livraison de l'APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Vérification des types
+        run: npx tsc --noEmit
+
+      - name: Tests unitaires
+        run: npm test -- --ci
+
+      - name: Normaliser la version
+        run: |
+          V="${VERSION#v}"
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          echo "TAG=v$V" >> "$GITHUB_ENV"
+          # versionCode croissant : nombre d'exécutions du workflow
+          echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Générer le projet Android natif (Expo prebuild)
+        run: |
+          node -e "const f='app.json',j=require('./'+f);j.expo.version=process.env.APP_VERSION;j.expo.android.versionCode=Number(process.env.VERSION_CODE);require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild --platform android --no-install --clean
+
+      - name: Compiler l'APK (release)
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Signer l'APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          SRC="$(ls android/app/build/outputs/apk/release/*.apk | head -1)"
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            KS="$RUNNER_TEMP/release.keystore"; PASS="$KEYSTORE_PASSWORD"; ALIAS="$KEY_ALIAS"; KPASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Aucun secret de signature : l'APK est signé avec une clé temporaire (installable, mais non publiable sur le Play Store)."
+            KS="$RUNNER_TEMP/ci.keystore"; PASS=android; ALIAS=kiva-ci; KPASS=android
+            keytool -genkeypair -v -keystore "$KS" -storepass "$PASS" -keypass "$KPASS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KIVA CI" >/dev/null
+            echo "SIGNING=ci-temporaire" >> "$GITHUB_ENV"
+          fi
+          "$BT/zipalign" -f -p 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
+          mkdir -p dist-apk
+          OUT="dist-apk/KIVA-${APP_VERSION}.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --ks-key-alias "$ALIAS" --key-pass "pass:$KPASS" --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose "$OUT"
+          sha256sum "$OUT" | tee "$OUT.sha256"
+
+      - name: Conserver l'APK comme artefact du workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIVA-${{ env.APP_VERSION }}-apk
+          path: dist-apk/*
+
+      - name: Publier la release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: KIVA ${{ env.APP_VERSION }}
+          generate_release_notes: true
+          prerelease: ${{ startsWith(env.APP_VERSION, '0.') }}
+          body: |
+            APK Android de KIVA ${{ env.APP_VERSION }} (signature : ${{ env.SIGNING }}).
+            Version de développement : les contenus de santé et numéros d'urgence sont des données de démonstration, à valider médicalement.
+          files: |
+            dist-apk/*.apk
+            dist-apk/*.sha256
