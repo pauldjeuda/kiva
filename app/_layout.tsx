@@ -14,7 +14,7 @@ import { C } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const OPEN = ['/onb', '/auth', '/alerte', '/aide', '/verrou'];
+const OPEN = ['/profil/confidentialite-detail', '/onb', '/auth', '/alerte', '/aide', '/verrou'];
 const isOpen = (p: string) => p === '/' || OPEN.some((o) => p === o || p.startsWith(o + '/'));
 
 function Guard({ children }: { children: React.ReactNode }) {

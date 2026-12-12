@@ -25,7 +25,7 @@ export interface AppState {
   discreet: boolean; pinEnabled: boolean; pin: string | null; biometric: boolean; hidePreview: boolean; lockDelay: 0 | 1 | 5; locked: boolean;
   consents: { analytics: boolean; personalize: boolean; sync: boolean };
   // — cycle
-  periodDays: string[]; flow: Record<string, Flow>; journal: Record<string, JournalEntry>; excludedCycles: string[];
+  periodDays: string[]; periodOpen: boolean; spotting: string[]; flow: Record<string, Flow>; journal: Record<string, JournalEntry>; excludedCycles: string[];
   cycleSettings: { cycleLength: number | null; periodLength: number | null; goal: 'comprendre' | 'concevoir'; situations: string[]; paused: boolean; showFertility: boolean; sensitiveSex: boolean; sensitiveFertility: boolean };
   // — conception
   habits: string[];
@@ -59,7 +59,7 @@ export const blank = (): AppState => ({
   name: '', parcours: 'explorer', parcoursHistory: [], language: 'fr', largeText: false,
   discreet: false, pinEnabled: false, pin: null, biometric: false, hidePreview: true, lockDelay: 0, locked: false,
   consents: { analytics: false, personalize: true, sync: false },
-  periodDays: [], flow: {}, journal: {}, excludedCycles: [],
+  periodDays: [], periodOpen: false, spotting: [], flow: {}, journal: {}, excludedCycles: [],
   cycleSettings: { cycleLength: null, periodLength: null, goal: 'comprendre', situations: [], paused: false, showFertility: true, sensitiveSex: false, sensitiveFertility: false },
   habits: [],
   pregnancy: null, pregJournal: [], rdvs: [], questions: [], measures: [], measuresOn: false, cpn: [], bag: [], birthPlan: { structure: '', person: '', transport: '', wishes: '' },
