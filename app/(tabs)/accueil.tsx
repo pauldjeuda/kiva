@@ -8,6 +8,8 @@ import { DAILY_TIPS, tipOfDay } from '@/lib/content';
 import { nextRdv, ppInfo, pregInfo, rdvIn, recommendations } from '@/lib/derive';
 import { setState, useApp } from '@/lib/store';
 import { C, S } from '@/theme';
+import { CycleRing, WeekStrip } from '@/components/ring';
+import { addDays, dayKind, iso, weekdayShort } from '@/lib/cycle';
 
 export default function Accueil() {
   const app = useApp();
@@ -40,10 +42,12 @@ export default function Accueil() {
       <Card tone="container"><T v="title">Suivi en pause</T><T v="body">Les estimations et rappels sont suspendus. Votre historique est conservé.</T><Btn label="Reprendre le suivi" kind="secondary" onPress={() => { setState({ cycleSettings: { ...app.cycleSettings, paused: false } }); toast.show('Suivi repris.'); }} /></Card>
     ); else {
       const toNext = info.nextStart ? diffDays(info.nextStart, today()) : null;
-      const showF = app.parcours === 'conception' && app.cycleSettings.showFertility && info.ovulation;
+      const showF = app.parcours === 'conception' && app.cycleSettings.showFertility && info.ovulation ? true : null;
       main = (
         <Card tone="blush">
           <T v="small">{d ? 'AUJOURD\'HUI' : 'VOTRE CYCLE • ESTIMATION'}</T>
+          <CycleRing info={info} showFertile={app.cycleSettings.showFertility && !app.cycleSettings.situations.length} title={app.periodOpen ? 'Règles en cours' : toNext !== null && toNext > 0 ? `Règles dans ${toNext} j` : `Jour ${info.dayOfCycle}`} sub={`Jour ${info.dayOfCycle} • estimation`} />
+          <WeekStrip onPress={() => go('/cycle')} days={Array.from({ length: 7 }, (_, i) => { const dt = addDays(today(), i - 3); return { label: weekdayShort(dt), num: dt.getDate(), kind: dayKind(dt, periodSet, info), today: i === 3, iso: iso(dt) }; })} />
           <T v="h1">Jour {info.dayOfCycle}</T>
           <T v="body">{phaseOf(info, periodSet)}</T>
           {toNext !== null ? <T v="body">{toNext > 0 ? `Prochaines règles estimées ${toNext === 1 ? 'demain' : `dans ${toNext} jours`} (${fmtLong(info.nextStart!)})` : toNext === 0 ? "Prochaines règles estimées aujourd'hui" : `Règles estimées il y a ${-toNext} jour${-toNext > 1 ? 's' : ''}, sans saisie`}</T> : null}
