@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "KIVA",
+    "slug": "kiva",
+    "version": "0.1.0",
+    "scheme": "kiva",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "backgroundColor": "#FAF6EF"
+    },
+    "android": {
+      "package": "org.kiva.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#FADCD9"
+      },
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ],
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "ios": {
+      "bundleIdentifier": "org.kiva.app",
+      "supportsTablet": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-local-authentication",
+      [
+        "expo-notifications",
+        {
+          "color": "#C84C18"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
