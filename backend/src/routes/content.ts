@@ -1,34 +1,34 @@
 import { FastifyInstance } from 'fastify';
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { HttpError, type Ctx } from '../app.js';
+import { createHash } from 'node:crypto';
+import { articleOut, currentManifest, liveAlerts, liveArticles, liveResources, searchArticles } from '../lib/catalog.js';
+import { rl, HttpError, type Ctx } from '../lib/core.js';
+import { publicKeyB64 } from '../lib/security.js';
 
-const artOut = (r: Record<string, unknown>) => ({ id: r.id, title: r.title, cat: r.cat, category: r.category, minutes: r.minutes, ...(r.body as object), parcours: r.parcours, sensitive: r.sensitive, reviewed: !!r.reviewed_at, reviewer: r.reviewer ?? null, sources: r.sources ?? null, version: r.version, updatedAt: r.updated_at });
-
-/** Contenus éditoriaux publics : seuls les contenus publiés sont servis. L'app garde une copie hors ligne. */
-export async function contentRoutes(app: FastifyInstance, ctx: Ctx) {
-  const { db } = ctx;
-  app.get('/content/manifest', async () => {
-    const [a, r, s] = await Promise.all([
-      db.query<{ n: string; m: string | null }>("SELECT count(*)::text n, max(updated_at)::text m FROM articles WHERE status='published'"),
-      db.query<{ n: string; m: string | null }>('SELECT count(*)::text n, max(updated_at)::text m FROM resources WHERE active'),
-      db.query<{ n: string; m: string | null }>('SELECT count(*)::text n, max(updated_at)::text m FROM alert_signs WHERE active'),
-    ]);
-    const version = createHash('sha1').update(JSON.stringify([a[0], r[0], s[0]])).digest('hex').slice(0, 12);
-    return { version, articles: Number(a[0].n), resources: Number(r[0].n), alerts: Number(s[0].n) };
+/** Catalogue en lecture seule (cahier 5.4.3) : manifeste signé, éléments avec validation par empreinte, recherche en ligne. */
+export async function catalogRoutes(app: FastifyInstance, ctx: Ctx) {
+  const etag = (v: string) => `"${createHash('sha1').update(v).digest('hex').slice(0, 20)}"`;
+  const cached = <T>(req: { headers: Record<string, unknown> }, reply: { header: (k: string, v: string) => unknown; code: (n: number) => { send: (b?: unknown) => unknown } }, tag: string, body: T) => {
+    reply.header('etag', tag); reply.header('cache-control', 'public, max-age=60');
+    if (req.headers['if-none-match'] === tag) return reply.code(304).send(); return body;
+  };
+  app.get('/catalog/key', async () => ({ alg: 'Ed25519', publicKey: publicKeyB64(ctx.config.signingSeed), format: 'spki-der-base64url', signedOver: 'JSON canonique (clés triées) du champ manifest' }));
+  app.get('/catalog/manifest', async (req, reply) => { const m = await currentManifest(ctx); return cached(req, reply, etag(m.version), { manifest: m.body, signature: m.signature }); });
+  app.get('/catalog/items', async (req) => {
+    const q = z.object({ cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50), parcours: z.string().optional(), cat: z.string().optional() }).parse(req.query);
+    const all = (await liveArticles(ctx)).map(articleOut).filter((a) => (!q.cat || a.cat === q.cat) && (!q.parcours || !a.parcours.length || a.parcours.includes(q.parcours)));
+    const start = q.cursor ? all.findIndex((a) => a.id === q.cursor) + 1 : 0; const page = all.slice(start, start + q.limit);
+    return { items: page, nextCursor: start + q.limit < all.length ? page.at(-1)?.id ?? null : null };
   });
-
-  app.get('/content/articles', async (req) => {
-    const q = z.object({ since: z.string().datetime().optional(), parcours: z.string().optional(), cat: z.string().optional() }).parse(req.query);
-    const rows = await db.query("SELECT * FROM articles WHERE status='published' AND ($1::timestamptz IS NULL OR updated_at > $1) AND ($2::text IS NULL OR $2 = ANY(parcours) OR cardinality(parcours) = 0) AND ($3::text IS NULL OR cat = $3) ORDER BY title", [q.since ?? null, q.parcours ?? null, q.cat ?? null]);
-    return rows.map(artOut);
-  });
-  app.get('/content/articles/:id', async (req) => {
+  app.get('/catalog/items/:id', async (req, reply) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
-    const r = (await db.query("SELECT * FROM articles WHERE id = $1 AND status='published'", [id]))[0];
-    if (!r) throw new HttpError(404, 'Contenu introuvable.', 'not_found');
-    return artOut(r);
+    const r = (await liveArticles(ctx)).find((a) => a.id === id); if (!r) throw new HttpError(404, 'Contenu introuvable.', 'not_found');
+    return cached(req, reply, etag(`${r.id}:${r.version}`), articleOut(r));
   });
-  app.get('/content/resources', async () => (await db.query<Record<string, unknown>>('SELECT id, kind, name, phone, zone, hours, verified_at::text AS verified_at FROM resources WHERE active ORDER BY kind, name')).map((r) => ({ id: r.id, kind: r.kind, name: r.name, phone: r.phone, zone: r.zone, hours: r.hours, verified: r.verified_at ? String(r.verified_at) : null })));
-  app.get('/content/alerts', async () => (await db.query<Record<string, unknown>>('SELECT * FROM alert_signs WHERE active ORDER BY ctx, level, id')).map((r) => ({ id: r.id, ctx: r.ctx, level: r.level, text: r.text, action: r.action, reviewed: !!r.reviewed_at })));
+  app.get('/catalog/resources', async () => liveResources(ctx));
+  app.get('/catalog/alerts', async () => liveAlerts(ctx));
+  app.get('/catalog/search', rl(ctx, 60, '1 minute'), async (req) => {
+    const { q } = z.object({ q: z.string().min(2).max(80) }).parse(req.query);
+    return { results: searchArticles((await liveArticles(ctx)).map(articleOut), q) }; // la requête n'est ni journalisée ni rattachée à un compte
+  });
 }

@@ -23,7 +23,7 @@ export interface AppState {
   language: 'fr' | 'en'; largeText: boolean;
   // — confidentialité & sécurité
   discreet: boolean; pinEnabled: boolean; pin: string | null; biometric: boolean; hidePreview: boolean; lockDelay: 0 | 1 | 5; locked: boolean;
-  consents: { analytics: boolean; personalize: boolean; sync: boolean };
+  consents: { analytics: boolean; personalize: boolean; sync: boolean; notes?: boolean };
   // — cycle
   periodDays: string[]; periodOpen: boolean; spotting: string[]; flow: Record<string, Flow>; journal: Record<string, JournalEntry>; excludedCycles: string[];
   cycleSettings: { cycleLength: number | null; periodLength: number | null; goal: 'comprendre' | 'concevoir'; situations: string[]; paused: boolean; showFertility: boolean; sensitiveSex: boolean; sensitiveFertility: boolean };

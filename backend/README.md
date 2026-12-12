@@ -1,28 +1,41 @@
-# KIVA API
+# KIVA — Backend
 
-API REST (Fastify + TypeScript, PostgreSQL) de l'application KIVA : comptes, sessions/appareils, sauvegarde chiffrée avec détection de conflit, contenus éditoriaux relus, ressources d'urgence, signalements, mesures anonymes et back-office.
+API Fastify + TypeScript + PostgreSQL, construite pour répondre au cahier de projet (Vol. 5, 6, 7, 8). Sans `DATABASE_URL`, elle tourne sur PGlite (Postgres embarqué) pour le développement et les tests.
 
 ```bash
-cd backend && npm ci
-npm run dev            # base PGlite en mémoire (sans Postgres), codes OTP renvoyés dans la réponse (devCode)
-npm test               # 10 tests d'intégration
-PGLITE_DIR=./.data npm run seed -- --publish-demo   # importe les contenus de l'app
+npm install
+npm run dev            # http://localhost:8080, base PGlite en mémoire
+npm test               # 41 tests (auth, synchronisation, droits, contenus, back-office)
+npm run seed -- --publish-demo   # importe les contenus de l'app (démo uniquement)
+docker compose up      # API + PostgreSQL
 ```
 
-Production : `docker compose up` avec `JWT_SECRET`, `DATA_ENCRYPTION_KEY` (64 hex), `DATABASE_URL`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` (premier administrateur), `MAIL_WEBHOOK_URL` (passerelle e-mail/SMS : POST `{to, kind, purpose, message}`), `CORS_ORIGINS`.
+## Architecture des données
+- **Trois ensembles** (BDD-001) : *Identité* (comptes, appareils, sessions, consentements), *Santé* (entités synchronisées, clé = pseudonyme sans lien direct avec l'identité), *Éditorial/Opérations*.
+- **Row-Level Security** sur l'ensemble Santé : le rôle `kiva_app` ne voit que les lignes de son pseudonyme ; il ne lit pas la table `accounts`.
+- **Chiffrement** (BDD-002) : clé de données par utilisateur, enveloppée par la clé maître (`DATA_ENCRYPTION_KEY`, 64 hex). Supprimer la clé = effacement cryptographique.
+- **Journal d'audit** chaîné par hachage, vérifiable (`/admin/v1/audit/verify`).
 
-## Endpoints (`/v1`)
+## API mobile (`/v1`, voir `/openapi.json`)
 | Domaine | Routes |
 |---|---|
-| Auth | `POST /auth/request-code` · `/auth/signup` · `/auth/login` · `/auth/recover` · `/auth/refresh` (rotation) · `/auth/logout` |
-| Compte | `GET/PATCH/DELETE /me` · `GET /me/export` · `GET /me/devices` · `DELETE /me/devices/:id` |
-| Sauvegarde | `GET/PUT/DELETE /sync` (version optimiste, `409` = conflit E-19, `force:true` = garder ce téléphone) |
-| Contenus | `GET /content/manifest|articles|articles/:id|resources|alerts` (publiés seulement) |
-| Retours | `POST /reports` · `/feedback` · `/analytics` (liste blanche, anonyme) |
-| Back-office | `/admin/articles` (+ `/transition`), `/admin/resources` (+ `/verify`), `/admin/alerts`, `/admin/reports`, `/admin/stats`, `/admin/users/:id/role`, `/admin/audit` |
+| Auth | `auth/otp/request` (register/login/recover), `auth/register` (`noticeAccepted`), `auth/login`, `auth/otp/verify`, `auth/recover`, `auth/refresh` (rotation, réutilisation ⇒ famille révoquée), `auth/logout` |
+| Compte | `me` (GET/PATCH/DELETE : suppression immédiate ou différée de 7 j), `me/deletion/cancel`, `me/devices`, `me/consents` (CS-01..CS-08, version de notice), `me/data/:category` |
+| Export | `me/export/code` → `me/export` → `me/export/:id` → lien signé à usage unique valable 7 jours (`/v1/exports/:token`) |
+| Synchronisation | `sync/push` (opérations idempotentes `opId`), `sync/pull?cursor=` ; règles de conflit par classe d'entité, tombstones, suppression gagnante ; nécessite CS-03 (notes : CS-04) |
+| Catalogue | `catalog/manifest` (signé Ed25519), `catalog/key`, `items`, `resources`, `alerts`, `search` (ETag/304) |
+| Retours | `content/:id/report`, `feedback`, `analytics` (événements et propriétés en liste blanche) |
 
-## Règles de sécurité et de santé appliquées côté serveur
-- Pas de compte pour les moins de 18 ans. Réponses identiques que le compte existe ou non (pas d'énumération). Codes à usage unique, 5 essais, 10 min, 5 demandes/heure.
-- Mots de passe scrypt ; jetons d'accès 15 min + jeton de rafraîchissement tournant ; récupération de mot de passe = révocation de toutes les sessions.
-- Sauvegarde chiffrée au repos (AES-256-GCM, `DATA_ENCRYPTION_KEY`) ; le retrait du consentement la supprime. Suppression de compte = effacement immédiat. Le chiffrement de bout en bout (clé détenue par l'utilisatrice) reste à décider.
-- Un article ne peut être publié sans relecteur nommé ; le modifier le renvoie en relecture. Les numéros d'urgence ont une date de vérification, remise à zéro à chaque modification.
+## Back-office (`/admin/v1`)
+Connexion mot de passe + TOTP obligatoire (enrôlement à la première connexion), sessions de 30 min, rôles : `editor`, `health_reviewer`, `resp_editorial`, `support`, `analyst`, `data_officer`, `admin_tech`. Règles imposées côté serveur : auteur ≠ relecteur, proposeur ≠ activateur, publication d'un contenu seulement après relecture santé, deux relecteurs pour un signe d'alerte, appel de test attesté pour un numéro d'urgence, paramètres de santé bornés avec double validation, interrupteurs `alert_signs`/`emergency_resources` non désactivables, annonces sans ciblage, statistiques masquées sous 10 personnes, support sans accès aux données de santé, retrait express.
+
+## Variables d'environnement
+`DATABASE_URL`, `DATA_ENCRYPTION_KEY` (obligatoire en production), `JWT_SECRET`, `NOTICE_VERSION`, `ADMIN_EMAIL` + `ADMIN_PASSWORD` (création du premier `admin_tech`), `MAIL_WEBHOOK_URL` (envoi des codes et notices), `CORS_ORIGINS`, `PORT`. Pour l'APK : variable de dépôt GitHub `API_URL`.
+
+## Ce qui reste hors code (à décider/valider)
+- Hébergeur de santé et validation juridique (HEB-001), clés dans un KMS en production.
+- Fournisseur SMS/e-mail réel (le webhook est prêt, rien n'est envoyé sans lui).
+- Chiffrement de bout en bout (modèle B) : prévu après le pilote.
+- scrypt est utilisé pour les mots de passe (Argon2id à évaluer).
+- Sauvegardes et test de restauration, test d'intrusion, relecture médicale de tous les contenus.
+- Seule la base PGlite est testée automatiquement ; le chemin `pg` n'a pas été exécuté sur un vrai PostgreSQL.

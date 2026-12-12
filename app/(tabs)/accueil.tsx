@@ -7,6 +7,7 @@ import { cycleInfo, fmtLong, fmtDateIso, diffDays, orientationSignals, phaseOf, 
 import { DAILY_TIPS, tipOfDay } from '@/lib/content';
 import { nextRdv, ppInfo, pregInfo, rdvIn, recommendations } from '@/lib/derive';
 import { setState, useApp } from '@/lib/store';
+import { useRemoteNotice } from '@/lib/remote';
 import { C, S } from '@/theme';
 import { CycleRing, WeekStrip } from '@/components/ring';
 import { addDays, dayKind, iso, weekdayShort } from '@/lib/cycle';
@@ -15,6 +16,7 @@ export default function Accueil() {
   const app = useApp();
   const r = useRouter();
   const toast = useToast();
+  const notice = useRemoteNotice();
   const [why, setWhy] = useState<string | null>(null);
   useEffect(() => { syncOpenPeriod(); }, []);
   const d = app.discreet;
@@ -113,6 +115,8 @@ export default function Accueil() {
   return (
     <Screen back={false} title={d ? 'Bonjour' : app.name ? `Bonjour, ${app.name}` : 'Bonjour'} subtitle="Voici votre journée" tag={app.account.mode === 'guest' ? 'Mode invité' : 'Compte actif'}
       right={<IconBtn name={d ? 'visibility-off' : 'visibility'} label={d ? 'Désactiver le mode discret' : 'Activer le mode discret'} onPress={() => { setState({ discreet: !d }); toast.show(!d ? 'Mode discret activé : libellés neutres.' : 'Mode discret désactivé.'); }} />}>
+      {notice.update ? <Banner tone="warn" icon="system-update" text="Une nouvelle version de KIVA est nécessaire pour continuer à recevoir les mises à jour des contenus." /> : null}
+      {notice.announcement ? <Banner icon="campaign" text={`${notice.announcement.title} — ${notice.announcement.body}`} /> : null}
       {main}
       {signals.map((sg) => <Banner key={sg.id} icon="info-outline" tone={sg.level === 'consulter' ? 'warn' : 'sky'} text={sg.text} action={{ label: 'En savoir plus', onPress: () => go('/article/retard-regles') }} />)}
       <Pressable accessibilityRole="button" accessibilityLabel={`Conseil du jour : ${tip.text}`} onPress={() => go(`/article/${tip.article}`)}>

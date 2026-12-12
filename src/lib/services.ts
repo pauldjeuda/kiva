@@ -102,11 +102,11 @@ export async function exportJson(s: AppState) {
 
 /* ---------- Backend : API réelle si configurée (src/lib/api.ts), sinon simulation locale de démonstration ---------- */
 import * as api from './api';
-export type AuthResult = { ok: true; identifier: string } | { ok: false; error: string };
+export type AuthResult = { ok: true; identifier: string; pendingDeletion?: string } | { ok: false; error: string };
 const sim = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 const validId = (s: string) => /^\S+@\S+\.\S+$/.test(s) || /^\+?\d[\d\s]{7,}$/.test(s);
 export async function apiRequestCode(identifier: string, purpose: 'signup' | 'recover' = 'signup'): Promise<AuthResult> {
-  if (api.apiConfigured()) return api.requestCode(identifier, purpose);
+  if (api.apiConfigured()) { const r = await api.requestCode(identifier, purpose); return r.ok ? { ok: true, identifier } : r; }
   await sim(500); return validId(identifier) ? { ok: true, identifier } : { ok: false, error: 'Entrez un email ou un numéro de téléphone valide.' };
 }
 /** Crée le compte avec le code reçu (le mot de passe a été saisi à l'étape précédente). Démo : le code est 123456. */
@@ -127,6 +127,7 @@ export async function apiMigrate(): Promise<boolean> {
   if (!api.apiConfigured()) { await sim(600); return true; }
   try { await api.pushConsents({ sync: true }); } catch { return false; }
   setState({ consents: { ...getState().consents, sync: true } });
+  await api.loadConsents();
   return (await api.pushNow(true)) === 'ok';
 }
 export const nowIso = () => iso(today());
